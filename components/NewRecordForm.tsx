@@ -4,7 +4,6 @@ import { Check, ChevronDown, Save } from "lucide-react";
 import { useState } from "react";
 import { newId } from "@/lib/format";
 import Link from "next/link";
-import { backupAgeDays } from "@/lib/backup";
 import { getReminders } from "@/lib/reminders";
 import { storage } from "@/lib/storage";
 import { useShopData } from "@/lib/use-shop-data";
@@ -87,7 +86,7 @@ export function NewRecordForm() {
 
       <button type="button" aria-expanded={more} onClick={() => setMore(!more)}
         className="flex min-h-16 w-full cursor-pointer items-center justify-between rounded-xl border-2 border-line px-4 text-left text-lg font-bold">
-        Ücret, km, araç, fotoğraf (isteğe bağlı)
+        Ücret, km, parça, fotoğraf
         <ChevronDown size={28} className={more ? "rotate-180" : ""} />
       </button>
       {more && (
@@ -109,17 +108,11 @@ export function NewRecordForm() {
 /** Açılışta ustanın dikkatini çeken kısa uyarılar */
 function Nudges({ data }: { data: NonNullable<ReturnType<typeof useShopData>["data"]> }) {
   const waiting = getReminders(data).filter((r) => !r.record.reminderSentAt).length;
-  const age = storage.mode === "demo" && data.records.length > 0 ? backupAgeDays() : 0;
   return (
     <>
       {waiting > 0 && (
         <Link href="/hatirlatmalar" className="flex min-h-16 items-center justify-center rounded-xl bg-whatsapp px-3 text-center text-lg font-extrabold text-ink">
           {waiting} müşteriye bakım hatırlatması bekliyor →
-        </Link>
-      )}
-      {age >= 7 && (
-        <Link href="/ayarlar" className="block rounded-xl border-2 border-amber-300 p-3 text-center font-bold text-amber-300">
-          Kayıtlar yalnızca bu telefonda. {Number.isFinite(age) ? `Son yedek ${age} gün önce.` : "Henüz yedek alınmadı."} Yedek almak için dokunun.
         </Link>
       )}
     </>

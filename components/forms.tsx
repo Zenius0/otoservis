@@ -79,8 +79,6 @@ export function CarFields({ draft, set }: DraftProps<VehicleDraft>) {
         <Field label="Marka" placeholder="Renault" value={draft.brand} onChange={(e) => set({ brand: e.target.value })} />
         <Field label="Model" placeholder="Clio" value={draft.model} onChange={(e) => set({ model: e.target.value })} />
       </div>
-      <Field label="Model Yılı" inputMode="numeric" placeholder="2018" value={draft.year}
-        onChange={(e) => set({ year: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
     </>
   );
 }
@@ -152,7 +150,7 @@ export function ServiceFields({ draft, set, customServices, baseDate }: RecordPr
   const toggle = (name: string) => {
     const services = draft.services.includes(name) ? draft.services.filter((s) => s !== name) : [...draft.services, name];
     const months = autoMonths(services);
-    set(draft.periodManual || !baseDate ? { services } : { services, nextServiceDate: months ? dateFor(months) : null });
+    set(!baseDate ? { services } : { services, periodManual: false, nextServiceDate: months ? dateFor(months) : draft.periodManual ? draft.nextServiceDate : null });
   };
   const chosen = [3, 6, 12, 36].find((m) => dateFor(m) === draft.nextServiceDate);
   const auto = autoMonths(draft.services);
@@ -197,15 +195,6 @@ export function ServiceFields({ draft, set, customServices, baseDate }: RecordPr
             );
           })}
         </div>
-        <div className="mt-1 flex flex-wrap gap-2 text-slate-300">
-          {draft.nextServiceDate && (
-            <button type="button" className="min-h-11 px-2 font-bold underline" onClick={() => set({ periodManual: true, nextServiceDate: null })}>Hatırlatmayı Kaldır</button>
-          )}
-          {draft.periodManual && !!draft.services.length && baseDate && (
-            <button type="button" className="min-h-11 px-2 font-bold underline"
-              onClick={() => set({ periodManual: false, nextServiceDate: auto ? dateFor(auto) : null })}>Otomatiğe Dön</button>
-          )}
-        </div>
       </fieldset>
       <label className="block">
         <span className="label">Kısa Not (isteğe bağlı)</span>
@@ -219,7 +208,7 @@ export function ServiceFields({ draft, set, customServices, baseDate }: RecordPr
 export function ExtraFields({ draft, set, onPhotos, onError }: DraftProps<RecordDraft> & {
   onPhotos: (update: (ids: string[]) => string[]) => void; onError: (message: string) => void;
 }) {
-  const number = (key: "km" | "nextKm" | "price" | "paid") => ({
+  const number = (key: "km" | "price" | "paid") => ({
     inputMode: "numeric" as const,
     value: draft[key] ? formatNumber(Number(draft[key])) : "",
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set({ [key]: parseNumber(e.target.value)?.toString() ?? "" }),
@@ -232,19 +221,6 @@ export function ExtraFields({ draft, set, onPhotos, onError }: DraftProps<Record
         <Field label="Kilometre (isteğe bağlı)" placeholder="84.200" {...number("km")} />
         <Field label="Ücret (TL)" placeholder="2.500" {...number("price")} />
       </div>
-      <div>
-        <Field label="Sonraki bakım km" placeholder="94.200" {...number("nextKm")} />
-        {draft.km && (
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {[10_000, 15_000].map((step) => (
-              <button key={step} type="button" className={choiceClass(draft.nextKm === String(Number(draft.km) + step))}
-                onClick={() => set({ nextKm: String(Number(draft.km) + step) })}>
-                +{formatNumber(step)} km
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
       {draft.price && (
         <>
           <Choices label="Ödeme" value={draft.payment} onChange={(payment) => set({ payment })}
@@ -252,7 +228,6 @@ export function ExtraFields({ draft, set, onPhotos, onError }: DraftProps<Record
           {draft.payment === "veresiye" && <Field label="Şimdi Alınan (TL)" placeholder="0" {...number("paid")} />}
         </>
       )}
-      <Choices label="Araç Durumu" options={STATUSES} value={draft.status} onChange={(status) => set({ status })} />
       <PhotoPicker ids={draft.photos} onChange={onPhotos} onError={onError} />
     </>
   );

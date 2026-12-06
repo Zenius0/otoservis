@@ -3,23 +3,13 @@
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import { formatDate, formatMoney } from "@/lib/format";
-import { readyMessage, whatsappLink } from "@/lib/messages";
 import { debtOf } from "@/lib/money";
-import { storage } from "@/lib/storage";
-import type { ServiceRecord, Status, Vehicle } from "@/lib/types";
+import type { Vehicle } from "@/lib/types";
 import { useTabResetKey } from "@/lib/tab-reset";
 import { useShopData } from "@/lib/use-shop-data";
-import { useShop } from "./AuthGate";
 import { LoadState, SyncBanner } from "./LoadState";
 import { PlateBadge } from "./PlateBadge";
-import { useAction, WhatsAppButton } from "./ui";
 import { VehicleDetail } from "./VehicleDetail";
-
-const NEXT_STEP: Record<Exclude<Status, "teslim">, { status: Status; label: string; now: string }> = {
-  bekliyor: { status: "yapiliyor", label: "İşe Başla", now: "Bekliyor" },
-  yapiliyor: { status: "hazir", label: "Hazır Oldu", now: "Yapılıyor" },
-  hazir: { status: "teslim", label: "Teslim Et", now: "Hazır" },
-};
 
 /** Plakanın bir parçası, isim veya telefon */
 function matches(v: Vehicle, query: string) {
@@ -43,8 +33,6 @@ function VehicleListView() {
   const { data, error, reload } = useShopData();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { shopName } = useShop();
-  const { run, toast } = useAction();
 
   if (!data) return <LoadState error={error} onRetry={reload} />;
 
@@ -58,9 +46,6 @@ function VehicleListView() {
       onBack={() => open(null)} reload={reload} />;
   }
 
-  const inShop = data.records
-    .filter((r): r is ServiceRecord & { status: keyof typeof NEXT_STEP } => r.status !== "teslim")
-    .sort((a, b) => Date.parse(a.serviceDate) - Date.parse(b.serviceDate));
   const found = data.vehicles
     .filter((v) => matches(v, query))
     .map((vehicle) => ({ vehicle, records: recordsOf(vehicle.id) }))
@@ -76,33 +61,6 @@ function VehicleListView() {
           onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false}
           className="w-full min-w-0 bg-transparent px-3 text-2xl font-black text-black outline-none placeholder:text-lg placeholder:font-semibold placeholder:text-slate-500" />
       </label>
-
-      {!query && inShop.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-extrabold text-accent">İçerideki Araçlar ({inShop.length})</h2>
-          {inShop.map((record) => {
-            const vehicle = data.vehicles.find((v) => v.id === record.vehicleId);
-            if (!vehicle) return null;
-            const step = NEXT_STEP[record.status];
-            return (
-              <div key={record.id} className="card space-y-3 border-accent">
-                <button onClick={() => open(vehicle.id)} className="flex w-full cursor-pointer items-center justify-between gap-2 text-left">
-                  <PlateBadge plate={vehicle.plate} />
-                  <span className="rounded-full bg-amber-300 px-3 py-1 text-sm font-extrabold text-ink">{step.now}</span>
-                </button>
-                <p className="font-bold">{vehicle.customerName} · {[...record.services, record.note].filter(Boolean).join(", ")}</p>
-                {record.status === "hazir" && (
-                  <WhatsAppButton small href={whatsappLink(vehicle.phone, readyMessage(vehicle, shopName))}>Aracınız Hazır Mesajı</WhatsAppButton>
-                )}
-                <button className="btn-primary" onClick={() => run(async () => { await storage.updateRecord(record.id, { status: step.status }); await reload(); })}>
-                  {step.label}
-                </button>
-              </div>
-            );
-          })}
-          <h2 className="pt-2 text-xl font-extrabold">Tüm Araçlar</h2>
-        </section>
-      )}
 
       {found.length === 0 && <p className="card text-center text-lg">{data.vehicles.length ? "Araç bulunamadı." : "Henüz kayıt yok. İlk aracı Yeni Kayıt'tan ekleyin."}</p>}
       <ul className="space-y-3">
@@ -124,7 +82,6 @@ function VehicleListView() {
           );
         })}
       </ul>
-      {toast}
     </div>
   );
 }

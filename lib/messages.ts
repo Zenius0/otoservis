@@ -48,8 +48,5 @@ export function summaryMessage(vehicle: Vehicle, r: ServiceRecord, shopName: str
   return lines.filter(Boolean).join("\n");
 }
 
-export const readyMessage = (v: Vehicle, shopName: string) =>
-  `${greet(v)} ${v.plate} plakalı aracınız hazırdır, teslim alabilirsiniz. - ${shopName}`;
-
 export const debtMessage = (v: Vehicle, total: number, shopName: string) =>
   `${greet(v)} ${v.plate} plakalı aracınızın işleminden kalan ödemeniz ${formatMoney(total)}. Uygun olduğunuzda bekleriz. - ${shopName}`;

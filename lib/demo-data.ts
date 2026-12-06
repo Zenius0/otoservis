@@ -46,7 +46,7 @@ export function createDemoData(today = new Date()): ShopData {
     record("r5", "v3", monthsAgo(20), ["Akü / Mevsimlik Bakım"], "72 Ah akü takıldı.", null, paid(2800)),
     record("r6", "v4", monthsAgo(1), ["Akü / Mevsimlik Bakım"], "Eski akü marş basmıyordu.", 150, { price: 3400, paid: 0 }),
     record("r7", "v5", monthsAgo(5), ["Fren Balatası Kontrol / Değişim"], "Arka balatalar değişti.", 25, { km: 56300, ...paid(1900) }),
-    record("r8", "v4", today.toISOString(), ["Genel Kontrol"], "Önden ses geliyor, bakılacak.", null, { status: "bekliyor" }),
+    record("r8", "v4", today.toISOString(), ["Genel Kontrol"], "Önden ses geliyor, bakılacak.", null, { }),
   ];
 
   return { vehicles, records, customServices: [] };
