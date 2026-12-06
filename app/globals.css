@@ -1,26 +1,43 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #0f172a;
+  --color-panel: #1e293b;
+  --color-line: #334155;
+  --color-accent: #f97316;
+  --color-whatsapp: #22c55e;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: #020617;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .field {
+    @apply h-14 w-full rounded-xl border-2 border-line bg-panel px-4 text-lg font-semibold text-white outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-accent;
+  }
+  .label {
+    @apply mb-2 block text-base font-bold text-slate-200;
+  }
+  .btn-primary {
+    @apply flex min-h-16 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-accent px-4 text-xl font-extrabold text-ink active:scale-[0.98] disabled:cursor-wait disabled:opacity-60;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-panel p-4;
+  }
+}
+
+@media print {
+  html, body, body * { background: white !important; color: black !important; box-shadow: none !important; }
+  button { display: none !important; }
 }

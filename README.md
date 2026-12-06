@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UstaTakip
 
-## Getting Started
+Oto tamir servisleri için mobil öncelikli (PWA) dijital servis defteri: kayıt, araç geçmişi, bakım hatırlatma, veresiye.
 
-First, run the development server:
+## Çalıştırma
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Yayın sürümü (çevrimdışı destek yalnızca bunda çalışır):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build
+npm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`.env.local` içinde Supabase bilgileri boşsa uygulama **Demo Modu** ile (tarayıcıda) çalışır.
+Dosyada bilgiler doluyken demo modunu denemek için:
 
-## Learn More
+```bash
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Supabase
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. SQL Editor'de `supabase/schema.sql` dosyasının tamamını çalıştırın (güncellemelerden sonra tekrar).
+2. `.env.example` dosyasını `.env.local` olarak kopyalayıp Project URL ve publishable (anon) anahtarı girin. `service_role` / secret anahtarı kullanmayın.
+3. Authentication → URL Configuration: Site URL ve Redirect URLs alanlarına uygulamanın adresini ekleyin (onay ve şifre yenileme bağlantıları için).
+4. Sunucuyu yeniden başlatın.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Demo Modu'ndaki veriler Supabase'e taşınmaz.
 
-## Deploy on Vercel
+## Çevrimdışı
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Yayın sürümü bir kez internetle açıldıktan sonra internetsiz de açılır. Yeni kayıtlar telefonda bekler,
+uygulama açıkken bağlantı gelince gönderilir. Düzeltme, silme ve ödeme alma internet ister.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Telefona yükleme
+
+HTTPS üzerinden yayınlayın. Android Chrome: menü → "Ana ekrana ekle". iPhone Safari: Paylaş → "Ana Ekrana Ekle".
+
+## KVKK
+
+`docs/KVKK.md` dosyasını yayına almadan önce okuyun.
