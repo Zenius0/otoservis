@@ -164,6 +164,15 @@ async function photosOf(column: "id" | "vehicle_id", value: string) {
   return response.data!.flatMap((r) => r.photos as string[]);
 }
 
+/** Saklama süresi dolan kayıtlar (yalnızca dükkan sahibi için çalışır); oturum başına bir kez. */
+let purgedShop = "";
+async function purgeExpired() {
+  if (purgedShop === shopId) return;
+  purgedShop = shopId;
+  const { data, error } = await supabase!.rpc("purge_expired");
+  if (!error && Array.isArray(data) && data.length) await removePhotos(data as string[]);
+}
+
 export const supabaseStorage: Storage = {
   mode: "supabase",
   async load() {
@@ -177,6 +186,7 @@ export const supabaseStorage: Storage = {
     }
     let data: ShopData;
     try {
+      if (!offline) await purgeExpired().catch(() => {});
       data = await fetchData();
       writeJson(cacheKey(), data);
       offline = false;

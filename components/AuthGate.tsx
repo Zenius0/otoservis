@@ -180,10 +180,12 @@ function ShopForm({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => 
 
   const submit = handle(async () => {
     if (!name.trim()) return "Adı yazın";
-    const { error } = joining
+    const { data, error } = joining
       ? await supabase!.rpc("join_shop", { p_code: code, p_name: name.trim() })
       : await supabase!.from("shops").insert({ name: name.trim() });
     if (error) return error.message;
+    if (joining && data === "cok_deneme") return "Çok fazla yanlış deneme. Bir saat sonra tekrar deneyin.";
+    if (joining && data !== "ok") return "Davet kodu geçersiz veya süresi dolmuş. Ustadan yeni kod isteyin.";
     onDone();
   });
 

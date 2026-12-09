@@ -4,6 +4,12 @@
 
 -- ---------- Tablolar ----------
 
+-- 16 karakter (64 bit) rastgele davet kodu
+create or replace function public.new_invite_code() returns text
+language sql volatile as $$
+  select upper(substr(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 1, 16))
+$$;
+
 create table if not exists public.shops (
   id          uuid primary key default gen_random_uuid(),
   owner_id    uuid not null unique default auth.uid() references auth.users (id) on delete cascade,
@@ -11,6 +17,10 @@ create table if not exists public.shops (
   created_at  timestamptz not null default now()
 );
 alter table public.shops add column if not exists custom_services text[] not null default '{}';
+-- Saklama süresi (yıl): süresi dolan servis kayıtları dükkan sahibi uygulamayı açınca silinir.
+-- Hukukçunun belirleyeceği süreye göre değiştirin.
+alter table public.shops add column if not exists retention_years integer not null default 10
+  check (retention_years between 1 and 30);
 
 -- Dükkanda çalışanlar. Her hesap tek dükkana bağlıdır.
 create table if not exists public.shop_members (
@@ -26,6 +36,22 @@ create table if not exists public.shop_invites (
   shop_id  uuid primary key references public.shops (id) on delete cascade,
   code     text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))
 );
+
+alter table public.shop_invites
+  add column if not exists expires_at timestamptz not null default now() + interval '7 days';
+alter table public.shop_invites alter column code set default public.new_invite_code();
+-- Eski (12 karakterlik) kodları yenile
+update public.shop_invites set code = public.new_invite_code(), expires_at = now() + interval '7 days'
+  where length(code) < 16;
+
+-- Yanlış kod denemeleri (kaba kuvveti sınırlamak için). Hiçbir istemci erişemez.
+create table if not exists public.join_attempts (
+  user_id  uuid not null,
+  at       timestamptz not null default now()
+);
+create index if not exists join_attempts_idx on public.join_attempts (user_id, at);
+alter table public.join_attempts enable row level security;
+revoke all on public.join_attempts from anon, authenticated;
 
 create table if not exists public.vehicles (
   id             uuid primary key default gen_random_uuid(),
@@ -102,22 +128,39 @@ insert into public.shop_members (user_id, shop_id, name, role)
   select owner_id, id, 'Usta', 'usta' from public.shops on conflict (user_id) do nothing;
 insert into public.shop_invites (shop_id) select id from public.shops on conflict (shop_id) do nothing;
 
-create or replace function public.join_shop(p_code text, p_name text) returns void
+-- Sonuç: 'ok', 'gecersiz' (yanlış veya süresi dolmuş kod) veya 'cok_deneme'.
+-- Yanlış denemenin kaydı kalsın diye hata fırlatmak yerine metin döner.
+-- Başarılı katılımdan sonra kod yenilenir (tek kullanımlık).
+drop function if exists public.join_shop(text, text);
+create or replace function public.join_shop(p_code text, p_name text) returns text
 language plpgsql security definer set search_path = public as $$
 declare
   v_shop uuid;
 begin
   if auth.uid() is null then raise exception 'Giriş yapılmamış'; end if;
   if my_shop_id() is not null then raise exception 'Bu hesap zaten bir dükkana bağlı'; end if;
-  select shop_id into v_shop from shop_invites where code = upper(trim(p_code));
-  if v_shop is null then raise exception 'Davet kodu geçersiz'; end if;
+
+  delete from join_attempts where at < now() - interval '1 day';
+  if (select count(*) from join_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 5 then
+    return 'cok_deneme';
+  end if;
+
+  select shop_id into v_shop from shop_invites
+    where code = upper(trim(p_code)) and expires_at > now();
+  if v_shop is null then
+    insert into join_attempts (user_id) values (auth.uid());
+    return 'gecersiz';
+  end if;
+
   insert into shop_members (user_id, shop_id, name, role) values (auth.uid(), v_shop, trim(p_name), 'cirak');
+  update shop_invites set code = new_invite_code(), expires_at = now() + interval '7 days' where shop_id = v_shop;
+  return 'ok';
 end;
 $$;
 
 create or replace function public.renew_invite() returns text
 language sql security definer set search_path = public as $$
-  update shop_invites set code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))
+  update shop_invites set code = new_invite_code(), expires_at = now() + interval '7 days'
   where shop_id = (select id from shops where owner_id = auth.uid())
   returning code
 $$;
@@ -234,6 +277,33 @@ revoke all on function public.save_service(jsonb), public.join_shop(text, text),
   from public, anon;
 grant execute on function public.save_service(jsonb), public.join_shop(text, text), public.renew_invite()
   to authenticated;
+
+-- Saklama süresi dolan kayıtları siler; silinen kayıtların fotoğraf kimliklerini döner
+-- (dosyaları istemci depodan kaldırır). Yalnızca dükkan sahibi için çalışır.
+-- Kaydı kalmayan ve süresi dolan araçlar da silinir.
+create or replace function public.purge_expired() returns text[]
+language plpgsql security invoker set search_path = public as $$
+declare
+  v_shop   uuid := my_shop_id();
+  v_cutoff timestamptz;
+  v_photos text[];
+begin
+  if v_shop is null or not is_shop_owner(v_shop) then return '{}'; end if;
+  select now() - make_interval(years => retention_years) into v_cutoff from shops where id = v_shop;
+
+  with gone as (
+    delete from service_records where shop_id = v_shop and service_date < v_cutoff returning photos
+  )
+  select coalesce(array_agg(p), '{}') into v_photos from gone cross join lateral unnest(gone.photos) as p;
+
+  delete from vehicles v
+    where v.shop_id = v_shop and v.created_at < v_cutoff
+      and not exists (select 1 from service_records r where r.vehicle_id = v.id);
+  return v_photos;
+end;
+$$;
+revoke all on function public.purge_expired() from public, anon;
+grant execute on function public.purge_expired() to authenticated;
 
 -- ---------- Fotoğraflar ----------
 -- Özel (public olmayan) depo; dosya yolu: <dükkan id>/<fotoğraf id>.jpg

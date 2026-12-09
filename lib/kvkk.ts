@@ -13,7 +13,7 @@ Toplama yöntemi: Dükkanda sözlü olarak veya telefonla alınır, UstaTakip uy
 
 Aktarım: Veriler [barındırma sağlayıcısı ve sunucu ülkesi] altyapısında saklanır; mesajlar WhatsApp üzerinden gönderilir. Yasal zorunluluk dışında üçüncü kişilerle paylaşılmaz.
 
-Saklama süresi: [süre].
+Saklama süresi: Son işlem tarihinden itibaren [10 yıl — hukukçuyla teyit edin]; süre dolunca kayıtlar silinir.
 
 Haklarınız (KVKK m.11): Verilerinizin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltilmesini veya silinmesini isteme, zararınızın giderilmesini talep etme. Başvurularınız en geç 30 gün içinde yanıtlanır.
 
