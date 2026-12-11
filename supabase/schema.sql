@@ -12,15 +12,46 @@ $$;
 
 create table if not exists public.shops (
   id          uuid primary key default gen_random_uuid(),
-  owner_id    uuid not null unique default auth.uid() references auth.users (id) on delete cascade,
+  owner_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
   name        text not null check (char_length(trim(name)) > 0),
   created_at  timestamptz not null default now()
 );
+-- Önceki sürümde owner_id tekildi; artık bir kişi birden fazla dükkanın (şube) sahibi olabilir.
+alter table public.shops drop constraint if exists shops_owner_id_key;
 alter table public.shops add column if not exists custom_services text[] not null default '{}';
 -- Saklama süresi (yıl): süresi dolan servis kayıtları dükkan sahibi uygulamayı açınca silinir.
 -- Hukukçunun belirleyeceği süreye göre değiştirin.
 alter table public.shops add column if not exists retention_years integer not null default 10
   check (retention_years between 1 and 30);
+
+-- Veri işleme sözleşmesi kabulü: sürüm ve zaman damgası sunucuda yazılır (istemci sahteleyemez).
+alter table public.shops
+  add column if not exists dpa_version     text,
+  add column if not exists dpa_accepted_at timestamptz,
+  add column if not exists dpa_accepted_by uuid;
+
+create or replace function public.shops_dpa_stamp() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    -- Kabul geri alınamaz; yalnızca yeni sürüm kabulü damgalanır.
+    new.dpa_version := coalesce(new.dpa_version, old.dpa_version);
+    if new.dpa_version is not distinct from old.dpa_version then
+      new.dpa_accepted_at := old.dpa_accepted_at;
+      new.dpa_accepted_by := old.dpa_accepted_by;
+      return new;
+    end if;
+  end if;
+  if new.dpa_version is not null then
+    new.dpa_accepted_at := now();
+    new.dpa_accepted_by := auth.uid();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists shops_dpa on public.shops;
+create trigger shops_dpa before insert or update on public.shops
+  for each row execute function public.shops_dpa_stamp();
 
 -- Dükkanda çalışanlar. Her hesap tek dükkana bağlıdır.
 create table if not exists public.shop_members (
@@ -30,6 +61,17 @@ create table if not exists public.shop_members (
   role        text not null check (role in ('usta', 'cirak')),
   created_at  timestamptz not null default now()
 );
+
+-- Bir hesap birden fazla dükkana bağlı olabilir; hangisinde çalıştığı active_shop'ta tutulur.
+alter table public.shop_members drop constraint if exists shop_members_pkey;
+alter table public.shop_members add primary key (user_id, shop_id);
+
+create table if not exists public.active_shop (
+  user_id  uuid primary key references auth.users (id) on delete cascade,
+  shop_id  uuid not null references public.shops (id) on delete cascade
+);
+alter table public.active_shop enable row level security;
+revoke all on public.active_shop from anon, authenticated;
 
 -- Davet kodu ayrı tabloda: yalnızca dükkan sahibi görebilir.
 create table if not exists public.shop_invites (
@@ -100,9 +142,35 @@ create index if not exists service_records_next_idx
 -- ---------- Üyelik ----------
 
 -- security definer: politikalar içinde kullanıldığında kendi kendini tetiklemez.
+-- Çalışılan (aktif) dükkan: seçili olan, yoksa en eski üyelik.
 create or replace function public.my_shop_id() returns uuid
 language sql stable security definer set search_path = public as $$
-  select shop_id from shop_members where user_id = auth.uid()
+  select coalesce(
+    (select a.shop_id from active_shop a
+       join shop_members m on m.user_id = a.user_id and m.shop_id = a.shop_id
+      where a.user_id = auth.uid()),
+    (select shop_id from shop_members where user_id = auth.uid() order by created_at, shop_id limit 1))
+$$;
+
+-- Hesabın bağlı olduğu dükkanlar ve aktif olan.
+create or replace function public.my_shops()
+returns table (id uuid, name text, role text, dpa_version text, active boolean)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.name, m.role, s.dpa_version, s.id = my_shop_id()
+  from shop_members m join shops s on s.id = m.shop_id
+  where m.user_id = auth.uid()
+  order by s.created_at, s.id
+$$;
+
+create or replace function public.switch_shop(p_shop uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from shop_members where user_id = auth.uid() and shop_id = p_shop) then
+    raise exception 'Bu dükkana erişiminiz yok';
+  end if;
+  insert into active_shop (user_id, shop_id) values (auth.uid(), p_shop)
+  on conflict (user_id) do update set shop_id = excluded.shop_id;
+end;
 $$;
 
 create or replace function public.is_shop_owner(p_shop uuid) returns boolean
@@ -115,6 +183,8 @@ language plpgsql security definer set search_path = public as $$
 begin
   insert into shop_members (user_id, shop_id, name, role) values (new.owner_id, new.id, 'Usta', 'usta');
   insert into shop_invites (shop_id) values (new.id);
+  insert into active_shop (user_id, shop_id) values (new.owner_id, new.id)
+  on conflict (user_id) do update set shop_id = excluded.shop_id;
   return new;
 end;
 $$;
@@ -125,7 +195,7 @@ create trigger shop_created after insert on public.shops
 
 -- Önceki sürümde açılmış dükkanlar
 insert into public.shop_members (user_id, shop_id, name, role)
-  select owner_id, id, 'Usta', 'usta' from public.shops on conflict (user_id) do nothing;
+  select owner_id, id, 'Usta', 'usta' from public.shops on conflict (user_id, shop_id) do nothing;
 insert into public.shop_invites (shop_id) select id from public.shops on conflict (shop_id) do nothing;
 
 -- Sonuç: 'ok', 'gecersiz' (yanlış veya süresi dolmuş kod) veya 'cok_deneme'.
@@ -138,7 +208,6 @@ declare
   v_shop uuid;
 begin
   if auth.uid() is null then raise exception 'Giriş yapılmamış'; end if;
-  if my_shop_id() is not null then raise exception 'Bu hesap zaten bir dükkana bağlı'; end if;
 
   delete from join_attempts where at < now() - interval '1 day';
   if (select count(*) from join_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 5 then
@@ -152,7 +221,15 @@ begin
     return 'gecersiz';
   end if;
 
+  -- Zaten üye (ör. kendi dükkanının kodu): hiçbir şey değişmez, kod harcanmaz.
+  if exists (select 1 from shop_members where user_id = auth.uid() and shop_id = v_shop) then
+    insert into active_shop (user_id, shop_id) values (auth.uid(), v_shop)
+    on conflict (user_id) do update set shop_id = excluded.shop_id;
+    return 'ok';
+  end if;
   insert into shop_members (user_id, shop_id, name, role) values (auth.uid(), v_shop, trim(p_name), 'cirak');
+  insert into active_shop (user_id, shop_id) values (auth.uid(), v_shop)
+  on conflict (user_id) do update set shop_id = excluded.shop_id;
   update shop_invites set code = new_invite_code(), expires_at = now() + interval '7 days' where shop_id = v_shop;
   return 'ok';
 end;
@@ -161,7 +238,7 @@ $$;
 create or replace function public.renew_invite() returns text
 language sql security definer set search_path = public as $$
   update shop_invites set code = new_invite_code(), expires_at = now() + interval '7 days'
-  where shop_id = (select id from shops where owner_id = auth.uid())
+  where shop_id = my_shop_id() and is_shop_owner(shop_id)
   returning code
 $$;
 
@@ -183,7 +260,7 @@ create policy "shops_select" on public.shops for select to authenticated
   using (owner_id = auth.uid() or id = public.my_shop_id());
 drop policy if exists "shops_insert" on public.shops;
 create policy "shops_insert" on public.shops for insert to authenticated
-  with check (owner_id = auth.uid() and public.my_shop_id() is null);
+  with check (owner_id = auth.uid() and dpa_version is not null);
 drop policy if exists "shops_update" on public.shops;
 create policy "shops_update" on public.shops for update to authenticated
   using (owner_id = auth.uid()) with check (owner_id = auth.uid());
@@ -197,7 +274,7 @@ create policy "members_remove" on public.shop_members for delete to authenticate
 
 drop policy if exists "invites_owner" on public.shop_invites;
 create policy "invites_owner" on public.shop_invites for select to authenticated
-  using (public.is_shop_owner(shop_id));
+  using (shop_id = public.my_shop_id() and public.is_shop_owner(shop_id));
 
 drop policy if exists "vehicles_select" on public.vehicles;
 create policy "vehicles_select" on public.vehicles for select to authenticated
@@ -278,6 +355,51 @@ revoke all on function public.save_service(jsonb), public.join_shop(text, text),
 grant execute on function public.save_service(jsonb), public.join_shop(text, text), public.renew_invite()
   to authenticated;
 
+-- ---------- Denetim kaydı ----------
+-- Kim, hangi kaydı, ne zaman ekledi/değiştirdi/sildi. Kişisel veri içermez (yalnızca kimlikler).
+-- Yalnızca dükkan sahibi okur; kimse istemciden yazamaz veya silemez.
+
+create table if not exists public.audit_log (
+  id          bigint generated always as identity primary key,
+  shop_id     uuid not null,
+  user_id     uuid,
+  table_name  text not null,
+  op          text not null,
+  row_id      uuid,
+  at          timestamptz not null default now()
+);
+create index if not exists audit_log_idx on public.audit_log (shop_id, at desc);
+alter table public.audit_log enable row level security;
+drop policy if exists "audit_owner" on public.audit_log;
+create policy "audit_owner" on public.audit_log for select to authenticated
+  using (public.is_shop_owner(shop_id));
+revoke all on public.audit_log from anon, authenticated;
+grant select on public.audit_log to authenticated;
+
+create or replace function public.audit_row() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into audit_log (shop_id, user_id, table_name, op, row_id)
+  values (coalesce(new.shop_id, old.shop_id), auth.uid(), tg_table_name, tg_op, coalesce(new.id, old.id));
+  return null;
+end;
+$$;
+drop trigger if exists audit_vehicles on public.vehicles;
+create trigger audit_vehicles after insert or update or delete on public.vehicles
+  for each row execute function public.audit_row();
+drop trigger if exists audit_records on public.service_records;
+create trigger audit_records after insert or update or delete on public.service_records
+  for each row execute function public.audit_row();
+
+-- Denetim kayıtları 2 yıl tutulur (yalnızca dükkan sahibi için çalışır).
+create or replace function public.purge_audit() returns void
+language sql security definer set search_path = public as $$
+  delete from audit_log
+  where shop_id = my_shop_id() and is_shop_owner(shop_id) and at < now() - interval '2 years'
+$$;
+revoke all on function public.purge_audit() from public, anon;
+grant execute on function public.purge_audit() to authenticated;
+
 -- Saklama süresi dolan kayıtları siler; silinen kayıtların fotoğraf kimliklerini döner
 -- (dosyaları istemci depodan kaldırır). Yalnızca dükkan sahibi için çalışır.
 -- Kaydı kalmayan ve süresi dolan araçlar da silinir.
@@ -299,6 +421,7 @@ begin
   delete from vehicles v
     where v.shop_id = v_shop and v.created_at < v_cutoff
       and not exists (select 1 from service_records r where r.vehicle_id = v.id);
+  perform purge_audit();
   return v_photos;
 end;
 $$;

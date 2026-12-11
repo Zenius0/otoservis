@@ -1,0 +1,22 @@
+# Tek alan adı: Supabase API yolları -> api-gw, geri kalanı -> UstaTakip uygulaması.
+# Yönetim paneli (Studio) burada YOK; yalnızca SSH tüneliyle erişilir.
+{$PROXY_DOMAIN} {
+    encode zstd gzip
+
+    @supabase_api path /auth/v1/* /rest/v1/* /storage/v1/*
+    handle @supabase_api {
+        reverse_proxy api-gw:8000
+    }
+
+    handle {
+        reverse_proxy app:3000
+    }
+
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        X-Frame-Options DENY
+    }
+}

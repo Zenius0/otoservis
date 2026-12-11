@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  output: "standalone",
   cacheComponents: true,
   async headers() {
     // Çevrimdışı çalışanın yeni sürümü hemen alınsın.

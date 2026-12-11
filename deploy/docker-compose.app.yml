@@ -1,0 +1,27 @@
+# Supabase proje klasörüne konur; `sh run.sh config add app` ile etkinleştirilir.
+# Uygulama + güvenlik ayarları. Tek alan adı: API yolları Supabase'e, gerisi uygulamaya gider.
+services:
+  app:
+    container_name: ustatakip-app
+    build:
+      context: ${USTATAKIP_SRC:-../ustatakip}
+      dockerfile: deploy/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: https://${PROXY_DOMAIN}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_PASSWORD_EMAIL: "off"
+    restart: unless-stopped
+
+  caddy:
+    depends_on:
+      app:
+        condition: service_started
+
+  # Yönetim paneli internete kapalı; yalnızca sunucunun kendisinden (SSH tüneliyle) erişilir.
+  studio:
+    ports:
+      - "127.0.0.1:3001:3000"
+
+  # Veritabanı portları internete açılmasın (Docker, güvenlik duvarını atlayarak port açar).
+  supavisor:
+    ports: !reset []

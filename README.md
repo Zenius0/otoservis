@@ -23,7 +23,12 @@ Dosyada bilgiler doluyken demo modunu denemek için:
 NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= npm run dev
 ```
 
-## Supabase
+## Türkiye'de kendi sunucu (önerilen)
+
+Müşteri verisi yurt dışına çıkmasın diye Supabase'i kendi Türkiye sunucunuzda Docker ile çalıştırın: [docs/SELF_HOST.md](docs/SELF_HOST.md).
+Güvenlik testleri: `npm run test:db`.
+
+## Supabase (bulut / geliştirme)
 
 1. SQL Editor'de `supabase/schema.sql` dosyasının tamamını çalıştırın (güncellemelerden sonra tekrar).
 2. `.env.example` dosyasını `.env.local` olarak kopyalayıp Project URL ve publishable (anon) anahtarı girin. `service_role` / secret anahtarı kullanmayın.

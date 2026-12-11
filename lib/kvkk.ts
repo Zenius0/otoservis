@@ -11,7 +11,7 @@ Hukuki sebep: Sözleşmenin kurulması ve ifası (KVKK m.5/2-c), hukuki yüküml
 
 Toplama yöntemi: Dükkanda sözlü olarak veya telefonla alınır, UstaTakip uygulamasına kaydedilir.
 
-Aktarım: Veriler [barındırma sağlayıcısı ve sunucu ülkesi] altyapısında saklanır; mesajlar WhatsApp üzerinden gönderilir. Yasal zorunluluk dışında üçüncü kişilerle paylaşılmaz.
+Aktarım: Veriler Türkiye'de bulunan [barındırma sağlayıcısı] sunucularında saklanır ve yurt dışına aktarılmaz. Hatırlatma mesajları, dükkan çalışanı tarafından kendi WhatsApp hesabından gönderilir. Yasal zorunluluk dışında üçüncü kişilerle paylaşılmaz.
 
 Saklama süresi: Son işlem tarihinden itibaren [10 yıl — hukukçuyla teyit edin]; süre dolunca kayıtlar silinir.
 
